@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Livret CFR — Portal Demo</title>
+  <style>
+    :root{
+      --bg:#f5f7fb; --card:#fff; --accent:#1f6feb; --muted:#666;
+    }
+    body{font-family:Inter,system-ui,Arial; margin:0; background:var(--bg); color:#111;}
+    .wrap{max-width:1100px;margin:24px auto;padding:16px;}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
+    h1{font-size:20px;margin:0;}
+    .card{background:var(--card);border-radius:10px;box-shadow:0 6px 18px rgba(20,30,60,0.06);padding:14px;}
+    .login{max-width:420px;margin:10px auto;}
+    label{display:block;font-size:13px;color:var(--muted);margin-top:10px;}
+    input[type=text], input[type=password], input[type=time]{
+      width:100%;padding:10px;border-radius:8px;border:1px solid #e3e8ef;font-size:14px;
+    }
+    button{background:var(--accent);color:#fff;padding:8px 12px;border-radius:8px;border:0;cursor:pointer;}
+    .small{font-size:13px;color:var(--muted);}
+    .livret{margin-top:16px;}
+    .row{display:flex;gap:12px;align-items:center;padding:10px;border-bottom:1px solid #eef2f7;}
+    .col-km{width:70px;font-weight:600;color:var(--muted);font-size:14px;}
+    .col-station{flex:1;font-weight:700;}
+    .col-times{width:220px;text-align:right;color:var(--muted);font-size:14px;}
+    .plus-btn{margin-left:12px;padding:6px 8px;border-radius:8px;border:1px dashed #cfd8ea;background:transparent;cursor:pointer;}
+    .report-line{display:block;font-size:13px;color:#0b6e18;margin-top:6px}
+    .report-meta{font-size:12px;color:#555;margin-top:6px}
+    .actions{display:flex;gap:8px;align-items:center;}
+    .top-actions{display:flex;gap:8px;align-items:center;}
+    .import-area{display:flex;gap:8px;align-items:center;margin-left:16px;}
+    .form-row{display:flex;gap:8px;align-items:center;margin-top:8px;}
+    .report-form{padding:10px;background:#fbfdff;border-radius:8px;border:1px solid #eef6ff;margin-top:8px;}
+    .footer{margin-top:18px;font-size:13px;color:var(--muted);text-align:center;}
+    @media (max-width:700px){
+      .col-times{width:140px;font-size:12px;}
+      .col-km{width:56px;font-size:13px;}
+      header{flex-direction:column;align-items:flex-start;gap:8px;}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Livret CFR — Portal Demo</h1>
+        <div class="small">Portal prototip — operator / vizualizator • date salvate local</div>
+      </div>
+      <div class="top-actions">
+        <div id="user-info" class="small"></div>
+        <div id="auth-actions"></div>
+      </div>
+    </header>
+
+    <div id="main-content" class="card">
+      <!-- login area inserted by JS -->
+    </div>
+
+    <div class="footer small">Salvarea este făcută local în browser (localStorage). Poți exporta sau importa JSON pentru backup.</div>
+  </div>
+
+<script>
+/* ===== Prototip: livret + autentificare simplă + înregistrare rapoarte =====
+   - Operator (editable) username: operator  password: operator123
+   - Viewer (read-only) username: viewer  (or any non-operator)
+   - Import CSV: km,station,plannedArrival,plannedDeparture
+   - Reports saved in localStorage under key "livret_reports_v1"
+   - Livret preîncărcat din imagine (exemplu). Poți înlocui cu CSV.
+*/
+
+// -------------------- Sample livret (îl poți modifica sau importa CSV) --------------------
+const SAMPLE_LIVRET = [
+  { km: '0.0', station: 'TIMIȘOARA NORD', plannedArrival: '', plannedDeparture: '09:09' },
+  { km: '2.5', station: 'Ram. Pav. C.F.R.', plannedArrival: '', plannedDeparture: '09:16' },
+  { km: '1.0', station: 'Ram. Ronat Triaj', plannedArrival: '', plannedDeparture: '09:18' },
+  { km: '3.4', station: 'Ronat Triaj Gr. D', plannedArrival: '09:24', plannedDeparture: '' },
+  { km: '6.3', station: 'Sânandrei Hm.', plannedArrival: '09:33', plannedDeparture: '' },
+  { km: '7.2', station: 'Băile Calacea Hm.', plannedArrival: '09:44', plannedDeparture: '' },
+  { km: '5.9', station: 'Orțișoara', plannedArrival: '09:52', plannedDeparture: '' },
+  { km: '6.2', station: 'Vinga Hm.', plannedArrival: '10:04', plannedDeparture: '' },
+  { km: '7.5', station: 'ȘAG HM.', plannedArrival: '10:17', plannedDeparture: '10:21' },
+  { km: '5.5', station: 'Valea Viilor Hm.', plannedArrival: '', plannedDeparture: '10:29' },
+  { km: '5.5', station: 'Aradu Nou', plannedArrival: '', plannedDeparture: '10:37' },
+  { km: '2.7', station: 'Ram. Glogovaț', plannedArrival: '', plannedDeparture: '10:41' },
+  { km: '3.5', station: 'ARAD', plannedArrival: '10:46', plannedDeparture: '10:53' },
+  { km: '6.9', station: 'Glogovăț Hm.', plannedArrival: '', plannedDeparture: '10:58' },
+  { km: '14.3', station: 'Ghioroc Hm.', plannedArrival: '', plannedDeparture: '11:04' },
+  { km: '6.5', station: 'Paulis Hm.', plannedArrival: '', plannedDeparture: '11:07' },
+  { km: '6.9', station: 'Radna', plannedArrival: '', plannedDeparture: '11:10' },
+  { km: '8.7', station: 'Milova Hm.', plannedArrival: '', plannedDeparture: '11:15' },
+  { km: '15.2', station: 'Bârzava Nouă Hm.', plannedArrival: '', plannedDeparture: '11:23' },
+  { km: '9.7', station: 'Bata Hm', plannedArrival: '', plannedDeparture: '11:27' },
+  { km: '8.4', station: 'Vărădia Hm.', plannedArrival: '', plannedDeparture: '11:32' },
+  { km: '8.6', station: 'Săvârșin', plannedArrival: '', plannedDeparture: '11:38' },
+  { km: '10.1', station: 'Ilteu Hm.', plannedArrival: '', plannedDeparture: '11:44' },
+  { km: '7.9', station: 'Zam Hm.', plannedArrival: '', plannedDeparture: '11:52' },
+  { km: '12.6', station: 'Câmpuri Surduc Hm.', plannedArrival: '', plannedDeparture: '12:10' },
+  { km: '9.8', station: 'ILIA', plannedArrival: '', plannedDeparture: '12:19' },
+  { km: '9.9', station: 'Brănișca Hm.', plannedArrival: '', plannedDeparture: '12:32' },
+  { km: '7.3', station: 'Mintia Hm.', plannedArrival: '', plannedDeparture: '12:44' },
+  { km: '6.5', station: 'DEVA', plannedArrival: '12:49', plannedDeparture: '12:50' },
+  // You can extend this list if needed
+];
+
+// -------------------- Utility: localStorage keys --------------------
+const LS_USER_KEY = 'livret_user_v1';
+const LS_REPORTS_KEY = 'livret_reports_v1';
+const LS_LIVRET_KEY = 'livret_data_v1';
+
+// -------------------- Simple auth --------------------
+const AUTH = {
+  operator: { username: 'operator', password: 'operator123', role: 'operator' },
+  viewer: { username: 'viewer', password: '', role: 'viewer' } // viewer free
+};
+
+let state = {
+  user: null,
+  livret: null,
+  reports: {}, // { stationIndex: {time: '11:00', minutes: -2, note: '...'} }
+};
+
+// load from storage
+function loadState(){
+  const u = localStorage.getItem(LS_USER_KEY);
+  state.user = u ? JSON.parse(u) : null;
+  const r = localStorage.getItem(LS_REPORTS_KEY);
+  state.reports = r ? JSON.parse(r) : {};
+  const l = localStorage.getItem(LS_LIVRET_KEY);
+  state.livret = l ? JSON.parse(l) : SAMPLE_LIVRET.slice();
+  if(!state.livret) state.livret = SAMPLE_LIVRET.slice();
+}
+function saveUser(){
+  if(state.user) localStorage.setItem(LS_USER_KEY, JSON.stringify(state.user));
+  else localStorage.removeItem(LS_USER_KEY);
+}
+function saveReports(){
+  localStorage.setItem(LS_REPORTS_KEY, JSON.stringify(state.reports));
+}
+function saveLivret(){
+  localStorage.setItem(LS_LIVRET_KEY, JSON.stringify(state.livret));
+}
+
+// -------------------- Rendering --------------------
+const main = document.getElementById('main-content');
+const authActions = document.getElementById('auth-actions');
+const userInfo = document.getElementById('user-info');
+
+function render(){
+  authActions.innerHTML = '';
+  userInfo.innerText = state.user ? `${state.user.username} (${state.user.role})` : 'neautentificat';
+  if(state.user){
+    const logoutBtn = document.createElement('button');
+    logoutBtn.textContent = 'Logout';
+    logoutBtn.onclick = ()=>{ state.user = null; saveUser(); render(); };
+    authActions.appendChild(logoutBtn);
+    const exportBtn = document.createElement('button');
+    exportBtn.style.background='#0b7a5f';
+    exportBtn.textContent = 'Export rapoarte';
+    exportBtn.onclick = exportReports;
+    authActions.appendChild(exportBtn);
+    const exportAllBtn = document.createElement('button');
+    exportAllBtn.style.background='#5b4be6';
+    exportAllBtn.textContent = 'Export livret JSON';
+    exportAllBtn.onclick = exportAll;
+    authActions.appendChild(exportAllBtn);
+  } else {
+    const loginBtn = document.createElement('button');
+    loginBtn.textContent = 'Login';
+    loginBtn.onclick = ()=>renderLogin();
+    authActions.appendChild(loginBtn);
+  }
+
+  if(!state.user){
+    renderLogin();
+    return;
+  }
+
+  // If logged in, show livret UI
+  main.innerHTML = '';
+  const topBar = document.createElement('div');
+  topBar.className = 'form-row';
+  topBar.innerHTML = `
+    <div class="small">Livret afișat (poți importa CSV: km,station,plannedArrival,plannedDeparture)</div>
+  `;
+  main.appendChild(topBar);
+
+  const importRow = document.createElement('div');
+  importRow.className = 'form-row';
+  importRow.style.marginTop='10px';
+  importRow.innerHTML = `
+    <input id="file-csv" type="file" accept=".csv" />
+    <button id="btn-import">Import CSV</button>
+    <button id="btn-reset">Reset livret demo</button>
+    <button id="btn-clear-reports">Șterge rapoarte</button>
+  `;
+  main.appendChild(importRow);
+
+  document.getElementById('btn-import').onclick = handleImportCsv;
+  document.getElementById('btn-reset').onclick = ()=>{ state.livret = SAMPLE_LIVRET.slice(); saveLivret(); render(); };
+  document.getElementById('btn-clear-reports').onclick = ()=>{ if(confirm('Ștergi toate rapoartele?')){ state.reports = {}; saveReports(); render(); }};
+
+  const livretDiv = document.createElement('div');
+  livretDiv.className = 'livret';
+  main.appendChild(livretDiv);
+
+  // build list
+  state.livret.forEach((row, idx) => {
+    const r = document.createElement('div');
+    r.className = 'row';
+    const km = document.createElement('div'); km.className='col-km'; km.textContent = row.km;
+    const station = document.createElement('div'); station.className='col-station';
+    station.innerHTML = `${row.station}`;
+    const times = document.createElement('div'); times.className='col-times';
+    times.innerHTML = `<div>${row.plannedArrival || '-'} → ${row.plannedDeparture || '-'}</div>`;
+
+    const actions = document.createElement('div'); actions.className='actions';
+    const plus = document.createElement('button'); plus.className='plus-btn'; plus.textContent='+';
+    plus.title = state.user.role === 'operator' ? 'Adaugă raport (operator)' : 'Vizualizator (fără drept de editare)';
+
+    actions.appendChild(plus);
+    r.appendChild(km); r.appendChild(station); r.appendChild(times); r.appendChild(actions);
+    livretDiv.appendChild(r);
+
+    // show existing report
+    const rep = state.reports[idx];
+    const repContainer = document.createElement('div');
+    repContainer.style.flexBasis='100%';
+    repContainer.style.marginLeft='86px';
+    if(rep){
+      const txt = document.createElement('div');
+      txt.className = 'report-line';
+      const mg = rep.minutes;
+      const status = mg === 0 ? 'la timp' : (mg>0 ? `${mg} min întârziere` : `${Math.abs(mg)} min mai devreme`);
+      txt.textContent = '+ ' + status + (rep.note ? ' — ' + rep.note : '');
+      repContainer.appendChild(txt);
+
+      const meta = document.createElement('div'); meta.className='report-meta';
+      meta.textContent = `Ora reală: ${rep.time} • introdus de: ${rep.by || 'anonim'}`;
+      repContainer.appendChild(meta);
+      if(state.user.role === 'operator'){
+        const editBtn = document.createElement('button'); editBtn.textContent='Editează'; editBtn.style.marginLeft='8px';
+        editBtn.onclick = ()=>{ openReportForm(idx, repContainer, true); };
+        const delBtn = document.createElement('button'); delBtn.textContent='Șterge'; delBtn.style.marginLeft='8px'; delBtn.style.background='#c23';
+        delBtn.onclick = ()=>{ if(confirm('Ștergi raportul?')){ delete state.reports[idx]; saveReports(); render(); }};
+        repContainer.appendChild(editBtn); repContainer.appendChild(delBtn);
+      }
+    }
+    r.appendChild(repContainer);
+
+    plus.onclick = ()=> {
+      if(state.user.role !== 'operator'){ alert('Doar operatorii pot introduce rapoarte.'); return;}
+      // insert form under this row
+      openReportForm(idx, repContainer, false);
+    };
+
+  });
+}
+
+function renderLogin(){
+  main.innerHTML = '';
+  const container = document.createElement('div');
+  container.className='login';
+  container.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>Autentificare</strong>
+        <div class="small">Operator (editează) / Vizualizator (doar vizualizare)</div>
+      </div>
+      <label>Username</label>
+      <input id="login-user" type="text" value="${state.user ? state.user.username : ''}" />
+      <label>Parolă</label>
+      <input id="login-pass" type="password" />
+      <div style="margin-top:10px;display:flex;gap:8px;">
+        <button id="btn-login">Login</button>
+        <button id="btn-viewer">Autentificare Vizualizator</button>
+        <button id="btn-guest">Continuă fără cont (vizualizator)</button>
+      </div>
+      <div style="margin-top:10px;" class="small">
+        Operator demo: <strong>operator / operator123</strong><br/>
+        Vizualizator: <strong>viewer</strong>
+      </div>
+    </div>
+  `;
+  main.appendChild(container);
+
+  document.getElementById('btn-login').onclick = ()=> {
+    const u = document.getElementById('login-user').value.trim();
+    const p = document.getElementById('login-pass').value;
+    if(u === AUTH.operator.username && p === AUTH.operator.password){
+      state.user = { username: u, role: 'operator' };
+      saveUser();
+      render();
+    } else if(u === AUTH.viewer.username){
+      state.user = { username: u, role: 'viewer' };
+      saveUser();
+      render();
+    } else {
+      alert('Date invalide. Folosește operator/operator123 pentru operator sau viewer pentru vizualizator.');
+    }
+  };
+  document.getElementById('btn-viewer').onclick = ()=> {
+    state.user = { username: 'viewer', role: 'viewer' };
+    saveUser();
+    render();
+  };
+  document.getElementById('btn-guest').onclick = ()=> {
+    state.user = null;
+    render();
+  };
+}
+
+// -------------------- Report form --------------------
+function openReportForm(idx, container, isEdit){
+  container.innerHTML = '';
+  const existing = state.reports[idx] || {};
+  const form = document.createElement('div');
+  form.className = 'report-form';
+  form.innerHTML = `
+    <label class="small">Ora reală (HH:MM)</label>
+    <input id="real-time" type="time" value="${existing.time || ''}" />
+    <label class="small">Comentariu (opțional)</label>
+    <input id="note" type="text" placeholder="Ex: trenul a oprit mai mult la semnal" value="${existing.note || ''}" />
+    <div style="margin-top:8px;display:flex;gap:8px;">
+      <button id="save-report">Salvează</button>
+      <button id="cancel-report">Anulează</button>
+    </div>
+  `;
+  container.appendChild(form);
+
+  document.getElementById('cancel-report').onclick = ()=>{ render(); };
+
+  document.getElementById('save-report').onclick = ()=>{
+    const t = document.getElementById('real-time').value;
+    const note = document.getElementById('note').value.trim();
+    if(!t){ alert('Introduceți ora reală.'); return; }
+    // compute minutes difference vs planned arrival if exists, else compare to plannedDeparture
+    const planned = state.livret[idx].plannedArrival || state.livret[idx].plannedDeparture;
+    let minutes = 0;
+    if(planned){
+      minutes = timeDiffMinutes(planned, t); // positive = real later (întârziere)
+    } else {
+      minutes = 0;
+    }
+    state.reports[idx] = { time: t, minutes, note, by: state.user.username, createdAt: new Date().toISOString() };
+    saveReports();
+    render();
+  };
+}
+
+// returns real - planned in minutes (planned format HH:MM)
+function timeDiffMinutes(plannedHHMM, realHHMM){
+  try{
+    const [ph, pm] = plannedHHMM.split(':').map(x=>parseInt(x));
+    const [rh, rm] = realHHMM.split(':').map(x=>parseInt(x));
+    const p = ph*60 + pm;
+    const r = rh*60 + rm;
+    return r - p;
+  }catch(e){ return 0; }
+}
+
+// -------------------- CSV import --------------------
+function handleImportCsv(){
+  const f = document.getElementById('file-csv').files[0];
+  if(!f){ alert('Alege un fișier CSV.'); return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const text = e.target.result;
+    const rows = text.split(/\r?\n/).map(r=>r.trim()).filter(Boolean);
+    const parsed = [];
+    for(const r of rows){
+      // split by comma — allow quoted fields
+      const cols = parseCsvLine(r);
+      // expected: km,station,plannedArrival,plannedDeparture
+      const km = cols[0] || '';
+      const station = cols[1] || '';
+      const pa = cols[2] || '';
+      const pd = cols[3] || '';
+      if(station) parsed.push({ km, station, plannedArrival: pa, plannedDeparture: pd });
+    }
+    if(parsed.length === 0){ alert('CSV invalid sau necomplet. Format: km,station,plannedArrival,plannedDeparture'); return; }
+    if(confirm(`Import ${parsed.length} rânduri? Acest lucru va înlocui livretul curent.`)){
+      state.livret = parsed;
+      saveLivret();
+      state.reports = {}; saveReports();
+      render();
+    }
+  };
+  reader.readAsText(f,'utf-8');
+}
+
+// very small CSV line parser (handles quoted commas)
+function parseCsvLine(line){
+  const out = [];
+  let cur = ''; let inQ = false;
+  for(let i=0;i<line.length;i++){
+    const ch = line[i];
+    if(ch === '"' ){
+      inQ = !inQ; continue;
+    }
+    if(ch === ',' && !inQ){ out.push(cur.trim()); cur=''; continue; }
+    cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+// -------------------- Export / Import JSON --------------------
+function exportReports(){
+  const data = { livret: state.livret, reports: state.reports };
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'livret_reports.json'; a.click();
+  URL.revokeObjectURL(url);
+}
+function exportAll(){
+  // export livret only
+  const data = { livret: state.livret };
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'livret.json'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// -------------------- Init --------------------
+loadState();
+render();
+
+</script>
+</body>
+</html>
