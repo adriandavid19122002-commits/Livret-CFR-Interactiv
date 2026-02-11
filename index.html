@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <title>Raportare circulație tren</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <style>
+    * {
+      box-sizing:border-box;
+    }
+
+    body {
+      margin:0;
+      font-family:system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:#f5f5f5;
+      color:#222;
+    }
+
+    header {
+      background:#ffffff;
+      border-bottom:2px solid #ccc;
+      padding:14px 10px;
+      text-align:center;
+    }
+
+    header h1 {
+      margin:0;
+      font-size:20px;
+      font-weight:700;
+    }
+
+    .page {
+      max-width:1200px;
+      margin:10px auto 30px auto;
+      padding:0 8px;
+    }
+
+    .section {
+      background:#ffffff;
+      border:2px solid #ccc;
+      border-radius:12px;
+      padding:10px;
+      margin-bottom:14px;
+    }
+
+    .section-title {
+      font-weight:600;
+      margin-bottom:8px;
+      font-size:15px;
+    }
+
+    .row {
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+      align-items:center;
+      margin-bottom:8px;
+    }
+
+    label {
+      font-size:14px;
+    }
+
+    .input {
+      padding:6px 8px;
+      border-radius:6px;
+      border:1px solid #ccc;
+      font-size:14px;
+      min-width:140px;
+    }
+
+    .btn {
+      padding:6px 10px;
+      border-radius:7px;
+      border:1px solid #ccc;
+      background:#fff;
+      cursor:pointer;
+      font-size:13px;
+    }
+
+    .btn.primary {
+      background:#1976d2;
+      color:#fff;
+      border-color:#1976d2;
+    }
+
+    .btn.warn {
+      border-color:#d32f2f;
+      color:#d32f2f;
+    }
+
+    .btn.small {
+      padding:5px 9px;
+      font-size:12px;
+    }
+
+    .table-wrap {
+      background:#ffffff;
+      border:2px solid #ccc;
+      border-radius:12px;
+      overflow-x:auto;
+      margin-bottom:14px;
+    }
+
+    table {
+      width:100%;
+      border-collapse:collapse;
+      font-size:13px;
+    }
+
+    th, td {
+      border:1px solid #ddd;
+      padding:6px 4px;
+      text-align:center;
+      vertical-align:top;
+      background:#fff;
+    }
+
+    th {
+      background:#f1f1f1;
+      font-weight:600;
+    }
+
+    /* Coloane */
+    .col-station { width:0.6%; }
+    .col-arr     { width:0.6%; }
+    .col-dep     { width:0.6%; }
+    .col-type    { width:0.2%; }
+
+    /* Afișare ore reale + observații */
+    .actual-time {
+      font-weight:700;
+      display:block;
+      margin-top:3px;
+    }
+
+    .obs-text {
+      margin-top:3px;
+      font-size:12px;
+    }
+
+    .red { color:#c62828; font-weight:600; }
+    .green { color:#2e7d32; font-weight:600; }
+
+    .selected-cell {
+      outline:2px solid #1976d2;
+    }
+
+    /* Vizualizator */
+    .view .col-type,
+    .view .col-del {
+      display:none;
+    }
+
+    .view .col-station { width:0.6%; }
+    .view .col-arr     { width:0.6%; }
+    .view .col-dep     { width:0.6%; }
+
+    /* Ultimul raport */
+    #lastReportBox {
+      display:none;
+      margin-bottom:14px;
+      padding:10px;
+      background:#ffffff;
+      border:2px solid #ccc;
+      border-radius:10px;
+      font-size:14px;
+    }
+
+    @media (max-width:700px) {
+      .row {
+        flex-direction:column;
+        align-items:flex-start;
+      }
+      header h1 {
+        font-size:18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Raportare circulație tren</h1>
+  </header>
+
+  <div class="page">
+
+    <div id="lastReportBox"></div>
+
+    <!-- SECȚIUNE RAPORTARE -->
+    <div class="section">
+      <div class="section-title">Raportare circulație</div>
+
+      <div class="row">
+        <label>Data raportării:
+          <input type="date" id="reportDate" class="input">
+        </label>
+      </div>
+
+      <div class="row">
+        <button class="btn primary small" id="btnReportNow">Acces raportare după ora actuală</button>
+        <button class="btn small" id="btnReportManual">Acces raportare după ora introdusă</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="reportTable">
+        <thead>
+          <tr>
+            <th class="col-station">Stație</th>
+            <th class="col-arr">Ora sosire</th>
+            <th class="col-dep">Ora plecare</th>
+            <th class="col-type">Tip</th>
+          </tr>
+        </thead>
+        <tbody id="reportBody"></tbody>
+      </table>
+    </div>
+
+    <!-- OVERLAY + PANEL RAPORTARE -->
+    <div id="overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.35); z-index:900;"></div>
+
+    <div id="reportPanel" style="display:none; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); background:#fff; border:2px solid #444; border-radius:10px; padding:12px; z-index:1000; max-width:260px;">
+      <div id="reportPanelTitle" style="font-weight:600; margin-bottom:6px;"></div>
+      <div id="reportPanelTime" style="font-size:18px; font-weight:700; text-align:center; margin:6px 0 10px 0;"></div>
+
+      <div id="reportPanelManualWrapper">
+        <input type="date" id="manualDate" class="input" style="width:100%; margin-bottom:6px;">
+        <input type="time" id="manualTime" class="input" style="width:100%; margin-bottom:6px;">
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn small" id="panelCancel">Închide</button>
+        <button class="btn warn small" id="panelDelete">Șterge</button>
+        <button class="btn primary small" id="panelSave">Salvează</button>
+      </div>
+    </div>
+
+    <!-- SECȚIUNE VIZUALIZATOR -->
+    <div class="section">
+      <div class="section-title">Vizualizator circulație</div>
+
+      <div class="row">
+        <label>Data:
+          <input type="date" id="viewDate" class="input">
+        </label>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="viewTable">
+        <thead>
+          <tr>
+            <th class="col-station">Stație</th>
+            <th class="col-arr">Sosire</th>
+            <th class="col-dep">Plecare</th>
+          </tr>
+        </thead>
+        <tbody id="viewBody"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <script>
+    // --- Date în memorie ---
+    let schedulesByDate = {};
+    let reportsByDate = {};
+    let lastReport = null;
+
+    // --- Elemente raportare ---
+    const reportDateInput = document.getElementById("reportDate");
+    const reportBody = document.getElementById("reportBody");
+    const lastBox = document.getElementById("lastReportBox");
+
+    const btnReportNow = document.getElementById("btnReportNow");
+    const btnReportManual = document.getElementById("btnReportManual");
+
+    const overlay = document.getElementById("overlay");
+    const reportPanel = document.getElementById("reportPanel");
+    const reportPanelTitle = document.getElementById("reportPanelTitle");
+    const reportPanelTime = document.getElementById("reportPanelTime");
+    const reportPanelManualWrapper = document.getElementById("reportPanelManualWrapper");
+    const manualDateInput = document.getElementById("manualDate");
+    const manualTimeInput = document.getElementById("manualTime");
+    const panelCancel = document.getElementById("panelCancel");
+    const panelSave = document.getElementById("panelSave");
+    const panelDelete = document.getElementById("panelDelete");
+
+    let selectedCell = null;
+    let nowTimer = null;
+
+    // --- Elemente vizualizator ---
+    const viewDateInput = document.getElementById("viewDate");
+    const viewBody = document.getElementById("viewBody");
+
+    // --- Utilitare ---
+    function todayStr() {
+      return new Date().toISOString().slice(0,10);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&':'&amp;',
+        '<':'&lt;',
+        '>':'&gt;',
+        '"':'&quot;',
+        "'":'&#39;'
+      }[s]));
+    }
+
+    function colorize(text) {
+      if (!text) return "";
+      const lower = text.toLowerCase();
+      if (lower.includes("întârziere"))
+        return `<span class="red">${escapeHtml(text)}</span>`;
+      return `<span class="green">${escapeHtml(text)}</span>`;
+    }
+
+    function renderLastReport() {
+      if (!lastReport || !lastReport.text) {
+        lastBox.style.display = "none";
+        lastBox.innerHTML = "";
+        return;
+      }
+      lastBox.innerHTML = lastReport.text;
+      lastBox.style.display = "block";
+    }
+
+    // --- Setare limite date ---
+    function setDateLimits() {
+      const today = new Date();
+      const tStr = todayStr();
+      const min = new Date(today); min.setDate(min.getDate() - 5);
+      const max = new Date(today); max.setDate(max.getDate() + 5);
+      reportDateInput.min = min.toISOString().slice(0,10);
+      reportDateInput.max = max.toISOString().slice(0,10);
+      reportDateInput.value = tStr;
+    }
+
+    function setViewDateLimits() {
+      const today = new Date();
+      const min = new Date(today); min.setDate(min.getDate() - 30);
+      const max = new Date(today); max.setDate(max.getDate() + 30);
+      viewDateInput.min = min.toISOString().slice(0,10);
+      viewDateInput.max = max.toISOString().slice(0,10);
+      viewDateInput.value = today.toISOString().slice(0,10);
+    }
+
+    // --- Seed program tren pentru azi (exemplu) ---
+    function seedScheduleForToday() {
+      const d = todayStr();
+      schedulesByDate[d] = [
+        { station:"Pecica",       arr:"",     dep:"11:00", type:"SP" },
+        { station:"Sântana",      arr:"",     dep:"11:09", type:"SP" },
+        { station:"Ferma Ciala",  arr:"",     dep:"11:13", type:"SP" },
+        { station:"Semnal Vest",  arr:"",     dep:"11:15", type:"SP" },
+        { station:"Arad Vest Hm", arr:"11:17",dep:"11:22", type:"SP" },
+        { station:"Arad",         arr:"11:29",dep:"",      type:"SP" }
+      ];
+    }
+
+    // --- Tabel raportare ---
+    function renderReportTable() {
+      const dateStr = reportDateInput.value;
+      const list = schedulesByDate[dateStr] || [];
+      reportBody.innerHTML = "";
+      selectedCell = null;
+
+      if (list.length === 0) {
+        reportBody.innerHTML = `<tr><td colspan="4">Tren negăsit pentru data ${escapeHtml(dateStr)}</td></tr>`;
+        return;
+      }
+
+      const repForDate = reportsByDate[dateStr] || {};
+
+      list.forEach((item, idx) => {
+        const tr = document.createElement("tr");
+        tr.classList.add("report");
+
+        const tdStation = document.createElement("td");
+        tdStation.className = "col-station";
+        tdStation.textContent = item.station;
+        tr.appendChild(tdStation);
+
+        const tdArr = document.createElement("td");
+        tdArr.className = "col-arr";
+        const tdDep = document.createElement("td");
+        tdDep.className = "col-dep";
+
+        const repRow = repForDate[idx] || {};
+        const arrRep = repRow.arr || null;
+        const depRep = repRow.dep || null;
+
+        if (item.type === "TFO") {
+          tdArr.colSpan = 2;
+          tdDep.style.display = "none";
+          tdArr.innerHTML = `<div>${escapeHtml(item.dep || item.arr || "")} (TFO)</div>`;
+
+          const rep = arrRep || depRep;
+          if (rep && rep.actual) {
+            tdArr.innerHTML += `<span class="actual-time">${escapeHtml(rep.actual)}</span>`;
+            tdArr.innerHTML += `<div class="obs-text ${rep.statusType === "delay" ? "red" : "green"}">${escapeHtml(rep.statusText)}</div>`;
+          }
+
+          tdArr.onclick = () => selectCell(idx, "dep", tdArr);
+
+        } else {
+          tdArr.innerHTML = `<div>${escapeHtml(item.arr || "")}</div>`;
+          if (arrRep && arrRep.actual) {
+            tdArr.innerHTML += `<span class="actual-time">${escapeHtml(arrRep.actual)}</span>`;
+            tdArr.innerHTML += `<div class="obs-text ${arrRep.statusType === "delay" ? "red" : "green"}">${escapeHtml(arrRep.statusText)}</div>`;
+          }
+          tdArr.onclick = () => selectCell(idx, "arr", tdArr);
+
+          tdDep.innerHTML = `<div>${escapeHtml(item.dep || "")}</div>`;
+          if (depRep && depRep.actual) {
+            tdDep.innerHTML += `<span class="actual-time">${escapeHtml(depRep.actual)}</span>`;
+            tdDep.innerHTML += `<div class="obs-text ${depRep.statusType === "delay" ? "red" : "green"}">${escapeHtml(depRep.statusText)}</div>`;
+          }
+          tdDep.onclick = () => selectCell(idx, "dep", tdDep);
+        }
+
+        tr.appendChild(tdArr);
+        tr.appendChild(tdDep);
+
+        const tdType = document.createElement("td");
+        tdType.className = "col-type";
+        const sel = document.createElement("select");
+        sel.className = "input";
+        ["SP","TFO","ONI"].forEach(v => {
+          const o = document.createElement("option");
+          o.value = o.textContent = v;
+          if (item.type === v) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.onchange = () => {
+          item.type = sel.value;
+          schedulesByDate[dateStr] = list;
+          renderReportTable();
+        };
+        tdType.appendChild(sel);
+        tr.appendChild(tdType);
+
+        reportBody.appendChild(tr);
+      });
+    }
+
+    function selectCell(index, kind, el) {
+      if (selectedCell && selectedCell.el) {
+        selectedCell.el.classList.remove("selected-cell");
+      }
+      selectedCell = { index, kind, el };
+      el.classList.add("selected-cell");
+    }
+
+    // --- Panel raportare ---
+    function openReportPanel(mode) {
+      const dateStr = reportDateInput.value;
+      const list = schedulesByDate[dateStr] || [];
+      if (list.length === 0) return alert("Nu există tren pentru data " + dateStr);
+      if (!selectedCell) return alert("Selectează o celulă.");
+
+      const row = list[selectedCell.index];
+      const isArr = selectedCell.kind === "arr";
+      const label = isArr ? "sosirii" : "plecării";
+      const station = row.station;
+
+      if (mode === "now") {
+        reportPanelManualWrapper.style.display = "none";
+        reportPanelTitle.textContent = `Raportare după ora actuală (${label} în ${station})`;
+        updateNowTime();
+        nowTimer = setInterval(updateNowTime, 1000);
+      } else {
+        reportPanelManualWrapper.style.display = "block";
+        reportPanelTitle.textContent = `Raportare după ora ${label} (${station})`;
+        manualDateInput.value = dateStr;
+        manualTimeInput.value = "";
+        reportPanelTime.textContent = "";
+        if (nowTimer) clearInterval(nowTimer);
+      }
+
+      reportPanel.dataset.mode = mode;
+      overlay.style.display = "block";
+      reportPanel.style.display = "block";
+    }
+
+    function closeReportPanel() {
+      overlay.style.display = "none";
+      reportPanel.style.display = "none";
+      if (nowTimer) clearInterval(nowTimer);
+    }
+
+    function updateNowTime() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2,"0");
+      const mm = String(now.getMinutes()).padStart(2,"0");
+      const ss = String(now.getSeconds()).padStart(2,"0");
+      reportPanelTime.textContent = `${hh}:${mm}:${ss}`;
+    }
+
+    function computeDelayText(schedDateTime, actualDateTime) {
+      const diffMs = actualDateTime - schedDateTime;
+      const diffMin = Math.round(diffMs / 60000);
+      if (diffMin === 0) return { statusType:"ok", statusText:"(la timp)" };
+      if (diffMin > 0) return { statusType:"delay", statusText:`(+${diffMin} min întârziere)` };
+      return { statusType:"ok", statusText:`(+${Math.abs(diffMin)} min mai devreme)` };
+    }
+
+    function handlePanelSave() {
+      const mode = reportPanel.dataset.mode;
+      const dateStr = reportDateInput.value;
+      const list = schedulesByDate[dateStr] || [];
+      if (!selectedCell) return closeReportPanel();
+
+      const row = list[selectedCell.index];
+      const isArr = selectedCell.kind === "arr";
+      const schedTimeStr = isArr ? row.arr : row.dep;
+      if (!schedTimeStr) return alert("Nu există oră programată.");
+
+      let actualDateTime, actualTimeStr;
+
+      if (mode === "now") {
+        const now = new Date();
+        actualDateTime = now;
+        actualTimeStr = `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
+      } else {
+        const dStr = manualDateInput.value;
+        const tStr = manualTimeInput.value;
+        if (!dStr || !tStr) return alert("Completează data și ora.");
+        actualDateTime = new Date(dStr + "T" + tStr);
+        actualTimeStr = tStr.slice(0,5);
+      }
+
+      const schedDateTime = new Date(dateStr + "T" + schedTimeStr);
+      const delayInfo = computeDelayText(schedDateTime, actualDateTime);
+
+      if (!reportsByDate[dateStr]) reportsByDate[dateStr] = {};
+      if (!reportsByDate[dateStr][selectedCell.index]) reportsByDate[dateStr][selectedCell.index] = {};
+      const repRow = reportsByDate[dateStr][selectedCell.index];
+
+      if (isArr)
+        repRow.arr = { actual: actualTimeStr, statusText: delayInfo.statusText, statusType: delayInfo.statusType };
+      else
+        repRow.dep = { actual: actualTimeStr, statusText: delayInfo.statusText, statusType: delayInfo.statusType };
+
+      lastReport = {
+        text: `${colorize(delayInfo.statusText)} la ${isArr ? "sosirea în" : "plecarea din"} ${escapeHtml(row.station)}`
+      };
+
+      renderLastReport();
+      renderReportTable();
+      closeReportPanel();
+    }
+
+    function handlePanelDelete() {
+      const dateStr = reportDateInput.value;
+      if (!selectedCell) return closeReportPanel();
+      if (!reportsByDate[dateStr] || !reportsByDate[dateStr][selectedCell.index]) return closeReportPanel();
+
+      const repRow = reportsByDate[dateStr][selectedCell.index];
+      if (selectedCell.kind === "arr") delete repRow.arr;
+      else delete repRow.dep;
+
+      if (!repRow.arr && !repRow.dep) delete reportsByDate[dateStr][selectedCell.index];
+
+      renderReportTable();
+      closeReportPanel();
+    }
+
+    // --- Vizualizator ---
+    function renderViewTable() {
+      const dateStr = viewDateInput.value;
+      const list = schedulesByDate[dateStr] || [];
+      const rep = reportsByDate[dateStr] || {};
+
+      viewBody.innerHTML = "";
+
+      if (list.length === 0) {
+        viewBody.innerHTML = `<tr><td colspan="3">Nu există tren pentru data ${escapeHtml(dateStr)}</td></tr>`;
+        return;
+      }
+
+      list.forEach((item, idx) => {
+        const tr = document.createElement("tr");
+        tr.classList.add("view");
+
+        const tdStation = document.createElement("td");
+        tdStation.className = "col-station";
+        tdStation.textContent = item.station;
+        tr.appendChild(tdStation);
+
+        const tdArr = document.createElement("td");
+        tdArr.className = "col-arr";
+
+        const tdDep = document.createElement("td");
+        tdDep.className = "col-dep";
+
+        const repRow = rep[idx] || {};
+
+        tdArr.innerHTML = escapeHtml(item.arr || "");
+        if (repRow.arr && repRow.arr.actual) {
+          tdArr.innerHTML += `<br><span class="actual-time">${escapeHtml(repRow.arr.actual)}</span>`;
+          tdArr.innerHTML += `<div class="obs-text ${repRow.arr.statusType === "delay" ? "red" : "green"}">${escapeHtml(repRow.arr.statusText)}</div>`;
+        }
+
+        tdDep.innerHTML = escapeHtml(item.dep || "");
+        if (repRow.dep && repRow.dep.actual) {
+          tdDep.innerHTML += `<br><span class="actual-time">${escapeHtml(repRow.dep.actual)}</span>`;
+          tdDep.innerHTML += `<div class="obs-text ${repRow.dep.statusType === "delay" ? "red" : "green"}">${escapeHtml(repRow.dep.statusText)}</div>`;
+        }
+
+        tr.appendChild(tdArr);
+        tr.appendChild(tdDep);
+
+        viewBody.appendChild(tr);
+      });
+    }
+
+    // --- Legare evenimente ---
+    btnReportNow.onclick = () => openReportPanel("now");
+    btnReportManual.onclick = () => openReportPanel("manual");
+    panelCancel.onclick = () => closeReportPanel();
+    overlay.onclick = () => closeReportPanel();
+    panelSave.onclick = () => handlePanelSave();
+    panelDelete.onclick = () => handlePanelDelete();
+    reportDateInput.onchange = () => { renderReportTable(); renderLastReport(); };
+
+    viewDateInput.onchange = renderViewTable;
+
+    // --- Inițializare ---
+    window.addEventListener("load", () => {
+      setDateLimits();
+      setViewDateLimits();
+      seedScheduleForToday();
+      renderReportTable();
+      renderLastReport();
+      renderViewTable();
+    });
+  </script>
+</body>
+</html>
